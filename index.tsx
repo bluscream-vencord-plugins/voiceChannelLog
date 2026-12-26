@@ -200,7 +200,7 @@ export default definePlugin({
 
     flux: {
         VOICE_STATE_UPDATES({ voiceStates }: { voiceStates: VoiceStateChange[]; }) {
-            const store = settings.plain;
+            const { store } = settings;
             const myId = UserStore.getCurrentUser().id;
             const mySessionId = AuthenticationStore.getSessionId();
             const whitelist = new Set(store.whitelistedGuilds.split(PATTERNS.lineBreak).map(id => id.trim()).filter(Boolean));
