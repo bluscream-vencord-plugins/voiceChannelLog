@@ -9,7 +9,7 @@ import { Logger } from "@utils/Logger";
 import { parseUrl } from "@utils/misc";
 import definePlugin from "@utils/types";
 import { Guild, User } from "@vencord/discord-types";
-import { AuthenticationStore, ChannelStore, GuildChannelStore, GuildStore, SelectedChannelStore, UserStore } from "@webpack/common";
+import { AuthenticationStore, ChannelStore, GuildChannelStore, GuildStore, SelectedChannelStore, UserStore, VoiceStateStore } from "@webpack/common";
 
 import { settings } from "./settings";
 
@@ -27,6 +27,7 @@ const logger = new Logger("VoiceChannelChatLog", "#7289da");
 interface VoiceStateChange {
     userId: string;
     sessionId?: string | null;
+    guildId?: string | null;
     channelId?: string | null;
     oldChannelId?: string | null;
     deaf: boolean;
@@ -65,7 +66,24 @@ const FLAG_RULES: FlagRule[] = [
 ];
 
 let myLastVoiceChannelId: string | null = null;
-const previousVoiceStates = new Map<string, Flags>();
+const previousVoiceStates = new Map<string, Flags & { channelId: string; }>();
+
+const flagsOf = (state: Flags, channelId: string) => ({
+    channelId,
+    deaf: state.deaf,
+    mute: state.mute,
+    selfDeaf: state.selfDeaf,
+    selfMute: state.selfMute,
+    selfVideo: state.selfVideo,
+    selfStream: state.selfStream
+});
+
+/** People who were in your channel before you only show a change once their flags from before are known. */
+function rememberChannel(channelId: string) {
+    for (const state of Object.values(VoiceStateStore.getVoiceStatesForChannel(channelId))) {
+        if (!previousVoiceStates.has(state.userId)) previousVoiceStates.set(state.userId, flagsOf(state, channelId));
+    }
+}
 
 function fill(template: string, values: Record<string, string>) {
     return template.replace(PATTERNS.templateVariable, (match, key: string) => Object.hasOwn(values, key) ? values[key] : match);
@@ -127,23 +145,18 @@ function handleVoiceState(state: VoiceStateChange, store: Store, myId: string, m
 
     let oldChannelId = state.oldChannelId ?? null;
     if (isMe && state.sessionId === mySessionId) {
+        // Switching servers also sends a leave for the old server, which can arrive after the join.
+        const current = !channelId && myLastVoiceChannelId ? ChannelStore.getChannel(myLastVoiceChannelId) : undefined;
+        if (current && (current.guild_id ?? null) !== (state.guildId ?? null)) return;
         oldChannelId = myLastVoiceChannelId;
         myLastVoiceChannelId = channelId;
+        if (channelId && channelId !== oldChannelId) rememberChannel(channelId);
     }
 
+    // A late leave of another server's channel must not forget the flags of the channel they are in now.
     const previous = previousVoiceStates.get(userId);
-    if (channelId) {
-        previousVoiceStates.set(userId, {
-            deaf: state.deaf,
-            mute: state.mute,
-            selfDeaf: state.selfDeaf,
-            selfMute: state.selfMute,
-            selfVideo: state.selfVideo,
-            selfStream: state.selfStream
-        });
-    } else {
-        previousVoiceStates.delete(userId);
-    }
+    if (channelId) previousVoiceStates.set(userId, flagsOf(state, channelId));
+    else if (!oldChannelId || previous?.channelId === oldChannelId) previousVoiceStates.delete(userId);
 
     if (store.consoleLogging) logger.debug("Voice state update", { userId, channelId, oldChannelId });
     if (isMe && !store.triggerOnOwnEvents) return;
@@ -191,6 +204,7 @@ export default definePlugin({
 
     start() {
         myLastVoiceChannelId = SelectedChannelStore.getVoiceChannelId() ?? null;
+        if (myLastVoiceChannelId) rememberChannel(myLastVoiceChannelId);
     },
 
     stop() {

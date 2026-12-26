@@ -13,6 +13,7 @@ Equicord's built-in VoiceChannelLog keeps a log you open from the voice channel.
 - **Only monitor own channel**: only log events in the voice channel you're in or the channel you're viewing. Servers listed under whitelisted servers are always logged.
 - **Trigger on own events**: also log your own events. Only this Discord window counts as "you" for connect, move and disconnect.
 - **Event toggles and message templates**: one pair per event. Templates can use `{username}`, `{displayname}`, `{userid}`, `{oldChannelName}`, `{oldChannelId}`, `{newChannelName}`, `{newChannelId}`, `{guildName}`, `{guildId}` and `{now}`.
+- Mute, deafen, camera and stream changes are told apart from what a person's state was before. That is known for everyone in your own voice channel and for anyone who joined or changed something since the plugin started. For others the first change isn't logged.
 - **Sender name and icon**: the name and icon shown on the messages. The icon must be an https address, or `{avatar}` for the user's avatar.
 
 ## Install
